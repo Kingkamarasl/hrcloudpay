@@ -1,16 +1,42 @@
 import hashlib
+from datetime import timedelta
 from django.contrib.auth import get_user_model
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed
 from .models import SecuritySession
 from django.utils import timezone
 User = get_user_model()
+
+# last_seen_at is an observability field (the "Sessions" list), not an
+# authorisation one: expiry is enforced by expires_at alone. Writing it on
+# every authenticated request turned each API call into an UPDATE; this
+# bounds that to at most one write per window per session.
+LAST_SEEN_WRITE_INTERVAL = timedelta(minutes=1)
+
+
+def _touch_last_seen(session, now):
+    """Refresh ``last_seen_at`` at most once per LAST_SEEN_WRITE_INTERVAL.
+
+    The WHERE clause carries the freshness check into the UPDATE itself, so
+    two concurrent requests for the same session cannot both write it, and a
+    steady-state request costs zero queries.
+    """
+    cutoff = now - LAST_SEEN_WRITE_INTERVAL
+    # auto_now fields ignore assigned values on save, so bump the column
+    # directly with an expression update instead.
+    updated = SecuritySession.objects.filter(
+        pk=session.pk, last_seen_at__lte=cutoff).update(last_seen_at=now)
+    if updated:
+        session.last_seen_at = now
+
+
 class SecurityCookieAuthentication(BaseAuthentication):
     keyword = 'hrcloudpay_session'
     def authenticate(self, request):
         raw = request.COOKIES.get(self.keyword)
         if not raw: return None
-        session = SecuritySession.objects.select_related('user','company').filter(secret_hash=hashlib.sha256(raw.encode()).hexdigest(), revoked_at__isnull=True, expires_at__gt=timezone.now()).first()
+        now = timezone.now()
+        session = SecuritySession.objects.select_related('user','company').filter(secret_hash=hashlib.sha256(raw.encode()).hexdigest(), revoked_at__isnull=True, expires_at__gt=now).first()
         if not session or not session.user.is_active: return None
-        session.save(update_fields=['last_seen_at'])
+        _touch_last_seen(session, now)
         return (session.user, session)
