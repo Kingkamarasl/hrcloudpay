@@ -14,7 +14,10 @@ class SecuritySession(models.Model):
     user_agent = models.TextField(blank=True)
     device_label = models.CharField(max_length=200, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
-    last_seen_at = models.DateTimeField(auto_now=True)
+    # Not auto_now: the auth path refreshes this at most once per debounce
+    # window with a conditional UPDATE (see security.authentication), and an
+    # auto_now field would rewrite the column on every unrelated .save().
+    last_seen_at = models.DateTimeField(default=timezone.now)
     expires_at = models.DateTimeField()
     revoked_at = models.DateTimeField(null=True, blank=True)
     mfa_verified = models.BooleanField(default=False)
