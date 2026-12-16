@@ -35,11 +35,14 @@ backend/staticfiles/
 frontend/node_modules/
 package-lock.json.bak
 
-# Vercel local build/link state. `vercel dev -L` writes one per service root
-# (so backend/.vercel/ as well as .vercel/), and it records the linked project
-# id and dev-server settings. Not build output - regenerable, but it is per
-# machine and was previously untracked-and-unignored.
+# Legacy: this repo used to be deployed with Vercel. It is not any more (see
+# README, Deploying: single-origin Docker/Railway). These entries stay only so a
+# developer's leftover local link/build state (.vercel/, which `vercel dev -L`
+# writes per service root) can never be committed by accident; there is no
+# vercel.json and no Vercel project backing them.
 .vercel/
+vercel.json
+.vercelignore
 
 # Python bytecode and virtualenvs.
 __pycache__/

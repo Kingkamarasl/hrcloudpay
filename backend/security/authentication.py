@@ -26,8 +26,15 @@ def _touch_last_seen(session, now):
     # freshness check into the WHERE clause, so concurrent requests for the
     # same session cannot both write, and a steady-state request costs zero
     # queries.
+    #
+    # str(session.pk) is deliberate: filter literals are rendered by the SQL
+    # compiler without consulting the field's get_db_prep_value(), and SQLite
+    # stores UUIDField values as undashed strings while Django renders a
+    # hyphenated UUID parameter - so `pk=<uuid>` matches zero rows there and
+    # silently defeats the debounce (a full write per request). Passing the
+    # canonical undashed form matches on SQLite and Postgres alike.
     updated = SecuritySession.objects.filter(
-        pk=session.pk, last_seen_at__lte=cutoff).update(last_seen_at=now)
+        pk=str(session.pk), last_seen_at__lte=cutoff).update(last_seen_at=now)
     if updated:
         session.last_seen_at = now
 
