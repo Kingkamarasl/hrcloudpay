@@ -22,8 +22,10 @@ def _touch_last_seen(session, now):
     steady-state request costs zero queries.
     """
     cutoff = now - LAST_SEEN_WRITE_INTERVAL
-    # auto_now fields ignore assigned values on save, so bump the column
-    # directly with an expression update instead.
+    # A conditional expression UPDATE rather than .save(): it carries the
+    # freshness check into the WHERE clause, so concurrent requests for the
+    # same session cannot both write, and a steady-state request costs zero
+    # queries.
     updated = SecuritySession.objects.filter(
         pk=session.pk, last_seen_at__lte=cutoff).update(last_seen_at=now)
     if updated:
